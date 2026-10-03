@@ -650,6 +650,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
         DataGridView _gridLibs = new();
         DataGridView _gridDetail = new();
+        SplitContainer _split = new();
         Label _labelDetail = new();
         ToolStripStatusLabel _status = new();
         HashSet<string> _touched = new(StringComparer.Ordinal);
@@ -665,55 +666,84 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             Directory.CreateDirectory(_logDir);
 
             Text = "EW Archive Manager";
-            Width = 1150; Height = 740;
+            Width = 1240; Height = 780;
+            MinimumSize = new Size(900, 560);
             StartPosition = FormStartPosition.CenterScreen;
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Color.FromArgb(243, 245, 248);
 
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Padding = new Padding(8, 8, 8, 6) };
-            var bScan = new Button { Text = "Scan libraries", AutoSize = true };
-            var bSave = new Button { Text = "Save state", AutoSize = true };
-            var bPlan = new Button { Text = "Plan && Execute...", AutoSize = true };
-            var bSet  = new Button { Text = "Settings...", AutoSize = true };
+            var top = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                FlowDirection = FlowDirection.LeftToRight,
+                Padding = new Padding(12, 10, 12, 8),
+                BackColor = Color.FromArgb(38, 43, 55),
+                Height = 56,
+            };
+            var bScan = MkTopButton("⟳  Scan libraries");
+            var bSave = MkTopButton("💾  Save state");
+            var bPlan = MkTopButton("▶  Plan & Execute...", accent: true);
+            var bSet  = MkTopButton("⚙  Settings...");
             bScan.Click += async (_, __) => await ScanAsync(bScan);
             bSave.Click += (_, __) => SaveNow();
             bPlan.Click += (_, __) => PlanAndExecute();
             bSet.Click  += (_, __) => OpenSettings();
             top.Controls.Add(bScan); top.Controls.Add(bSave); top.Controls.Add(bPlan); top.Controls.Add(bSet);
 
-            var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 380 };
-            _gridLibs.Dock = DockStyle.Fill;
-            _gridLibs.AllowUserToAddRows = false;
-            _gridLibs.RowHeadersVisible = false;
-            _gridLibs.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            _gridLibs.SelectionMode = DataGridViewSelectionMode.CellSelect;
-            _gridLibs.CellClick += GridLibs_CellClick;
-            split.Panel1.Controls.Add(_gridLibs);
+            var title = new Label
+            {
+                AutoSize = false,
+                Width = 420,
+                Height = 36,
+                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
+                ForeColor = Color.Gainsboro,
+                Font = new Font("Segoe UI Semibold", 11.5f, FontStyle.Regular),
+                Text = "EW Archive Manager",
+            };
+            top.Controls.Add(title);
 
-            var bottom = new Panel { Dock = DockStyle.Fill };
+            _split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal };
+            StyleGrid(_gridLibs);
+            StyleGrid(_gridLibs);
+            EnableDoubleBuffer(_gridLibs);
+            _gridLibs.RowTemplate.Height = 30;
+            _gridLibs.ColumnHeadersHeight = 34;
+            _gridLibs.CellClick += GridLibs_CellClick;
+            _split.Panel1.Controls.Add(_gridLibs);
+
+            var bottom = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
             _labelDetail.Dock = DockStyle.Top;
-            _labelDetail.Height = 26;
-            _labelDetail.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            _gridDetail.Dock = DockStyle.Fill;
-            _gridDetail.AllowUserToAddRows = false;
-            _gridDetail.RowHeadersVisible = false;
-            _gridDetail.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            _labelDetail.Height = 34;
+            _labelDetail.Font = new Font("Segoe UI Semibold", 10.5f, FontStyle.Bold);
+            _labelDetail.ForeColor = Color.FromArgb(38, 43, 55);
+            _labelDetail.BackColor = Color.FromArgb(228, 232, 238);
+            _labelDetail.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            _labelDetail.Padding = new Padding(10, 0, 0, 0);
+            StyleGrid(_gridDetail);
+            EnableDoubleBuffer(_gridDetail);
+            _gridDetail.RowTemplate.Height = 26;
+            _gridDetail.ColumnHeadersHeight = 30;
             _gridDetail.CellClick += GridDetail_CellClick;
             bottom.Controls.Add(_gridDetail);
             bottom.Controls.Add(_labelDetail);
-            split.Panel2.Controls.Add(bottom);
+            _split.Panel2.Controls.Add(bottom);
 
             var strip = new StatusStrip();
             _status.Spring = true;
             _status.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             strip.Items.Add(_status);
 
-            Controls.Add(split);
+            Controls.Add(_split);
             Controls.Add(top);
             Controls.Add(strip);
+
+            try { _split.SplitterDistance = 400; } catch { }
 
             BuildLegend();
 
             BuildColumns();
             Shown += async (_, __) => await ScanAsync(bScan);
+            Shown += (_, __) => { try { _split.SplitterDistance = 400; } catch { } };
             _gridLibs.CellPainting += GridLibs_CellPainting;
         }
 
@@ -770,6 +800,70 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             legendHost.Controls.Add(legend);
             Controls.Add(legendHost);
             legendHost.BringToFront();
+        }
+
+        Button MkTopButton(string text, bool accent = false)
+        {
+            return new Button
+            {
+                Text = text,
+                AutoSize = true,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = accent ? Color.FromArgb(86, 130, 244) : Color.FromArgb(58, 65, 82),
+                ForeColor = Color.Gainsboro,
+                Padding = new Padding(10, 7, 10, 7),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Margin = new Padding(0, 6, 10, 6),
+                Cursor = Cursors.Hand,
+                Height = 34,
+            };
+        }
+
+        static void EnableDoubleBuffer(DataGridView g) =>
+            typeof(DataGridView).InvokeMember("DoubleBuffered",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.SetProperty,
+                null, g, new object[] { true });
+
+        void StyleGrid(DataGridView g)
+        {
+            g.AllowUserToAddRows = false;
+            g.RowHeadersVisible = false;
+            g.BorderStyle = BorderStyle.None;
+            g.BackgroundColor = Color.White;
+            g.GridColor = Color.FromArgb(224, 228, 233);
+            g.EnableHeadersVisualStyles = false;
+            g.AllowUserToResizeRows = false;
+            g.SelectionMode = DataGridViewSelectionMode.CellSelect;
+            g.MultiSelect = false;
+            g.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+
+            var hs = new DataGridViewCellStyle
+            {
+                BackColor = Color.FromArgb(233, 236, 241),
+                ForeColor = Color.FromArgb(38, 43, 55),
+                SelectionBackColor = Color.FromArgb(38, 43, 55),
+                SelectionForeColor = Color.White,
+                Font = new Font("Segoe UI Semibold", 9f),
+                Alignment = DataGridViewContentAlignment.MiddleCenter,
+            };
+            g.ColumnHeadersDefaultCellStyle = hs;
+            g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            g.ColumnHeadersHeight = 32;
+
+            var cs = new DataGridViewCellStyle
+            {
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(60, 64, 70),
+                SelectionBackColor = Color.FromArgb(214, 224, 246),
+                SelectionForeColor = Color.FromArgb(24, 26, 30),
+                Padding = new Padding(6, 0, 6, 0),
+                Alignment = DataGridViewContentAlignment.MiddleLeft,
+            };
+            g.DefaultCellStyle = cs;
+            g.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle(cs)
+            {
+                BackColor = Color.FromArgb(247, 249, 252),
+            };
         }
 
         void BuildColumns()
@@ -1043,5 +1137,6 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         void SetStatus(string s) => _status.Text = s;
     }
 }
+
 
 
