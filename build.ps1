@@ -30,3 +30,10 @@ catch
     "OK: {0:N1} MB in bin/publish" -f ($exe.Length / 1MB)
     "NOTE: repo-root copy skipped - EWArchiveManager.exe is running; close it and copy manually."
 }
+
+$dist = Join-Path $PSScriptRoot 'dist'
+New-Item -ItemType Directory -Force $dist | Out-Null
+$ver = $exe.VersionInfo.ProductVersion
+Compress-Archive -Path $exe.FullName, (Join-Path $PSScriptRoot 'README.md') `
+    -DestinationPath (Join-Path $dist "EWArchiveManager-v$ver.zip") -Force
+"ZIP: dist\EWArchiveManager-v$ver.zip"

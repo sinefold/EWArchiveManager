@@ -6,6 +6,9 @@ obj/
 # published exe
 EWArchiveManager.exe
 
+# share packages
+dist/
+
 # runtime-local state
 Logs/
 *.log
