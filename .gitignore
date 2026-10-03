@@ -1,0 +1,18 @@
+# build artifacts
+bin/
+obj/
+*.pdb
+
+# published exe
+EWArchiveManager.exe
+
+# runtime-local state
+Logs/
+*.log
+EWArchiveState.json
+last_scan_summary.txt
+
+# tooling
+.vs/
+[Dd]ebug/
+[Rr]elease/
