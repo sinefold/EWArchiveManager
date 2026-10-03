@@ -170,12 +170,14 @@ namespace EWArchiveManager
                     string name = Path.GetFileName(arcLibDir);
                     if (c.excludedLibs.Contains(name)) continue;
                     step?.Invoke($"scanning archive: {name}");
-                    string mkArc = Path.Combine(c.archiveRoot, name);
                     // archive trees often hold a single leftover mic per instrument,
                     // so the >=3-distinct-codes rule would find nothing; use >=1
                     foreach (var mirrorRoot in Directory.EnumerateDirectories(arcLibDir))
+                    {
+                        string mkArc = Path.Combine(c.archiveRoot, name, Path.GetFileName(mirrorRoot));
                         foreach (var kid in BfsMics(mirrorRoot, name, mkArc, minDistinct: 1))
                             AddGroup(kid, "archive");
+                    }
                 }
             }
             else step?.Invoke($"archive root missing: {c.archiveRoot}");
