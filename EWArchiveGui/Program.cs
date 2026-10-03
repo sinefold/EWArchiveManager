@@ -699,25 +699,33 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         void GridLibs_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
-            if (!_gridLibs.Columns[e.ColumnIndex].Name.StartsWith("Code_")) return;
+            string colName = _gridLibs.Columns[e.ColumnIndex].Name;
+            if (!colName.StartsWith("Code_")) return;
             var row = _gridLibs.Rows[e.RowIndex];
-            var cell = row.Cells[e.ColumnIndex];
-            if (cell.Tag as string == "absent")
+            if (row.Tag is not Lib lib) { e.Handled = true; e.PaintBackground(e.CellBounds, true); return; }
+            string code = colName[5..];
+            var gs = lib.MicGroups.Where(g => g.Code == code).ToList();
+            e.PaintBackground(e.CellBounds, true);
+            e.Handled = true;
+
+            if (gs.Count == 0)
             {
-                e.PaintBackground(e.CellBounds, true);
-                e.Handled = true;
                 TextRenderer.DrawText(e.Graphics, "—", e.CellStyle.Font,
                     new Rectangle(e.CellBounds.Location, e.CellBounds.Size), Color.Silver,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                return;
             }
-            else if (cell.Value == null && cell.ReadOnly)
-            {
-                e.PaintBackground(e.CellBounds, true);
-                e.Handled = true;
-                TextRenderer.DrawText(e.Graphics, "?", e.CellStyle.Font,
-                    new Rectangle(e.CellBounds.Location, e.CellBounds.Size), Color.Firebrick,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            }
+
+            int wanted = gs.Count(g => g.DesiredMain);
+            var st = wanted == gs.Count ? ButtonState.Checked
+                   : wanted == 0 ? ButtonState.Normal
+                   : ButtonState.Mixed;
+            if (lib.Duplicate) st |= ButtonState.Inactive;
+
+            int box = 13;
+            int x = e.CellBounds.Left + (e.CellBounds.Width - box) / 2;
+            int y = e.CellBounds.Top + (e.CellBounds.Height - box) / 2;
+            CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(x, y), st);
         }
 
         void BuildLegend()
@@ -865,6 +873,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             {
                 int idx = _gridLibs.Rows.Add();
                 var row = _gridLibs.Rows[idx];
+                row.Tag = lib;
                 row.Cells["Library"].Value = (lib.Duplicate ? "[DUPLICATE] " : "") + lib.Name;
                 row.Cells["Library"].Style.ForeColor = lib.Duplicate ? Color.Firebrick : SystemColors.ControlText;
                 foreach (var c in MicCodes.All)
