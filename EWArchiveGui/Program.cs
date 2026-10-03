@@ -228,8 +228,9 @@ namespace EWArchiveManager
                         ?? Directory.EnumerateDirectories(libDir).FirstOrDefault();
                     if (samplesRoot == null) continue;
                     step?.Invoke($"scanning {name}");
+                    step?.Invoke($"samples dir for {name}: {samplesRoot}");
                     string mkMain = Path.Combine(c.archiveRoot, name, Path.GetFileName(samplesRoot));
-                    foreach (var kid in BfsMics(samplesRoot, name, mkMain))
+                    foreach (var kid in BfsMics(samplesRoot, name, mkMain, step: step))
                         AddGroup(kid, "main");
                 }
             }
@@ -246,7 +247,7 @@ namespace EWArchiveManager
                     foreach (var mirrorRoot in Directory.EnumerateDirectories(arcLibDir))
                     {
                         string mkArc = Path.Combine(c.archiveRoot, name, Path.GetFileName(mirrorRoot));
-                        foreach (var kid in BfsMics(mirrorRoot, name, mkArc, minDistinct: 1))
+                        foreach (var kid in BfsMics(mirrorRoot, name, mkArc, minDistinct: 1, step: step))
                             AddGroup(kid, "archive");
                     }
                 }
@@ -280,7 +281,7 @@ namespace EWArchiveManager
             return libs;
         }
 
-        static List<FoldGroup> BfsMics(string treeRoot, string libName, string mkRoot, int minDistinct = 1)
+        static List<FoldGroup> BfsMics(string treeRoot, string libName, string mkRoot, int minDistinct = 1, Action<string>? step = null)
         {
             var outp = new List<FoldGroup>();
             var queue = new Queue<string>();
@@ -308,12 +309,16 @@ namespace EWArchiveManager
                     }
                     else childDirs.Add(sub);
                 }
+                string codes = string.Join(",", kids.Select(k => k.Code).Distinct());
                 if (kids.Select(k => k.Code).Distinct().Count() >= 3)
                 {
                     // confident mic level: take all kids, don't descend
+                    step?.Invoke($"mic level (stop): {dir} [{codes}]");
                     outp.AddRange(kids);
                     continue;
                 }
+                if (kids.Count > 0)
+                    step?.Invoke($"stray mic level (descending further): {dir} [{codes}]");
                 // low-confidence level (stray or partial-archive leftovers):
                 // keep what we found, but also descend into non-mic children,
                 // otherwise one misplaced mic-named folder stops the whole walk
@@ -1286,9 +1291,14 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             bScan.Enabled = false;
             SetStatus("scanning...");
             var prog = new Progress<string>(SetStatus);
+            var walk = new List<string>();
             try
             {
-                _libs = await Task.Run(() => Engine.Scan(_cfg, m => ((IProgress<string>)prog).Report(m)));
+                _libs = await Task.Run(() => Engine.Scan(_cfg, m =>
+                {
+                    lock (walk) walk.Add(m);
+                    ((IProgress<string>)prog).Report(m);
+                }));
                 _touched.Clear();
                 await Task.Run(() => Engine.ApplyDefaults(_libs, _cfg));
                 _selLib = _libs.FirstOrDefault(l => !l.Duplicate) ?? _libs.FirstOrDefault();
@@ -1315,6 +1325,16 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                         sb.AppendLine("   codes: " + string.Join(", ", byCode));
                     }
                     File.WriteAllText(Path.Combine(_logDir, "last_scan_summary.txt"), sb.ToString());
+                }
+                catch { }
+                try
+                {
+                    lock (walk)
+                    {
+                        walk.Insert(0, "archive root: " + _cfg.archiveRoot);
+                        foreach (var r in _cfg.mainRoots) walk.Insert(0, $"main root: {r} (exists={Directory.Exists(r)})");
+                        File.WriteAllText(Path.Combine(_logDir, "last_scan_walk.txt"), string.Join("\r\n", walk));
+                    }
                 }
                 catch { }
             }
