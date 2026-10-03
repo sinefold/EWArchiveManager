@@ -10,10 +10,38 @@ namespace EWArchiveManager
         [STAThread]
         static void Main()
         {
+            using var mutex = new System.Threading.Mutex(true, "EWArchiveManager_SingleInstance", out bool first);
+            if (!first)
+            {
+                MessageBox.Show("EW Archive Manager is already running.", "EW Archive Manager",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             Application.EnableVisualStyles();
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            Application.Run(new MainForm(baseDir));
+            Application.Run(new MainForm(SettingsBaseDir()));
+        }
+
+        // prefer a portable config next to the exe; fall back to AppData when
+        // that location is not writable (e.g. installed under Program Files)
+        static string SettingsBaseDir()
+        {
+            string exe = AppDomain.CurrentDomain.BaseDirectory;
+            string test = Path.Combine(exe, ".ewam_write_test");
+            try
+            {
+                File.WriteAllText(test, "x");
+                File.Delete(test);
+                return exe;
+            }
+            catch
+            {
+                string app = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "EWArchiveManager");
+                Directory.CreateDirectory(app);
+                return app;
+            }
         }
     }
 
@@ -73,35 +101,73 @@ namespace EWArchiveManager
         public string archiveRoot { get; set; } = "";
         public string[] excludedLibs { get; set; } = Array.Empty<string>();
 
-        public static Cfg LoadOrCreate(string path)
+        public static Cfg LoadOrCreate(string path, out bool existed)
         {
+            existed = false;
             if (File.Exists(path))
             {
+                existed = true;
                 try
                 {
-                    return JsonSerializer.Deserialize<Cfg>(File.ReadAllText(path),
+                    var cfg = JsonSerializer.Deserialize<Cfg>(File.ReadAllText(path),
                         new JsonSerializerOptions
                         {
                             PropertyNameCaseInsensitive = true,
                             ReadCommentHandling = JsonCommentHandling.Skip,
                             AllowTrailingCommas = true,
                         }) ?? throw new InvalidDataException("empty config");
+                    cfg.mainRoots = (cfg.mainRoots ?? Array.Empty<string>())
+                        .Select(s => s.Trim().TrimEnd('\\')).Where(s => s.Length > 0).ToArray();
+                    cfg.archiveRoot = (cfg.archiveRoot ?? "").Trim().TrimEnd('\\');
+                    cfg.excludedLibs = cfg.excludedLibs ?? Array.Empty<string>();
+                    return cfg;
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Config file unreadable ({path}):\n{ex.Message}\n\nA fresh default one will be written.",
+                    MessageBox.Show($"Config file unreadable ({path}):\n{ex.Message}\n\nA fresh config will be written and setup will run.",
                         "Config", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
-            var def = new Cfg
-            {
-                mainRoots = new[] { @"F:\Libraries\EW", @"G:\Libraries\EW" },
-                archiveRoot = @"E:\EWArchive",
-                excludedLibs = new[] { "EW Forbidden Planet", "EW Hollywood Orchestrator" },
-            };
+            var def = new Cfg();
             File.WriteAllText(path, JsonSerializer.Serialize(def,
                 new JsonSerializerOptions { WriteIndented = true }));
             return def;
+        }
+
+        public static string? ValidationError(string[] roots, string archiveRoot)
+        {
+            if (roots.Length == 0)
+                return "At least one main library root is required.";
+            if (archiveRoot.Length < 3)
+                return "Archive root path looks invalid.";
+            string arc = Path.TrimEndingDirectorySeparator(archiveRoot.ToUpperInvariant());
+            foreach (var r in roots)
+            {
+                string nr = Path.TrimEndingDirectorySeparator(r.ToUpperInvariant());
+                if (nr == arc)
+                    return $"Archive root must not be the same as a main root:\n{r}";
+                if (arc.StartsWith(nr + "\\"))
+                    return $"Archive root must not be inside a main root:\n{r}\n\nArchived mic folders would be scanned as if they were libraries still installed.";
+                if (nr.StartsWith(arc + "\\"))
+                    return $"A main root must not be inside the archive root:\n{r}";
+            }
+            return null;
+        }
+
+        public static string? SameDriveWarning(string[] roots, string archiveRoot)
+        {
+            string arcDrive = DriveOf(archiveRoot);
+            if (arcDrive.Length == 0) return null;
+            foreach (var r in roots)
+                if (DriveOf(r) == arcDrive)
+                    return $"The archive root is on drive {arcDrive}, the same drive as one of the main library roots.\n\nThis still works, but archiving there won't free space on the library drive - pick a different drive if you can.";
+            return null;
+        }
+
+        static string DriveOf(string path)
+        {
+            try { return Path.GetPathRoot(path)?.TrimEnd('\\') ?? ""; }
+            catch { return ""; }
         }
     }
 
@@ -560,71 +626,139 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
     sealed class SettingsForm : Form
     {
         public Cfg Result = new();
-        readonly TextBox _tbRoots = new();
+        readonly ListBox _listRoots = new();
+        readonly ListBox _listExcluded = new();
         readonly TextBox _tbArchive = new();
-        readonly TextBox _tbExcluded = new();
 
         public SettingsForm(Cfg cfg, List<Lib> libs)
         {
             Text = "Settings";
-            Width = 1000; Height = 780;
+            Width = 880; Height = 640;
             StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
             MinimizeBox = MaximizeBox = false;
 
-            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
-            var stack = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            var head = new Label
+            {
+                Text = "Settings",
+                Font = new Font("Segoe UI Semibold", 13f),
+                AutoSize = true,
+                Location = new Point(20, 14),
+            };
+            var intro = new Label
+            {
+                Text = "Main roots: folders that directly contain your EastWest libraries, each with its\n" +
+                       "'Samples' subfolder inside.   Archive root: where mic folders get mirrored.",
+                AutoSize = true,
+                Location = new Point(20, 46),
+                ForeColor = Color.DimGray,
+            };
 
-            // paths
-            stack.Controls.Add(MkLabel("Main library roots (one per line):"));
-            _tbRoots.Dock = DockStyle.Fill; _tbRoots.Multiline = true; _tbRoots.Height = 58;
-            _tbRoots.Text = string.Join(Environment.NewLine, cfg.mainRoots);
-            stack.Controls.Add(_tbRoots);
-            var archRow = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Dock = DockStyle.Top };
-            archRow.Controls.Add(MkLabel("Archive root:"), 0, 0);
-            _tbArchive.Width = 600; _tbArchive.Text = cfg.archiveRoot;
-            archRow.Controls.Add(_tbArchive, 1, 0);
-            var browse = new Button { Text = "Browse..." };
-            browse.Click += (_, __) =>
+            var grpRoots = new GroupBox
+            {
+                Text = "Main library roots",
+                Location = new Point(16, 84),
+                Size = new Size(832, 210),
+            };
+            _listRoots.SetBounds(14, 26, 700, 120);
+            foreach (var r in cfg.mainRoots) _listRoots.Items.Add(r);
+            var btnAdd = new Button { Text = "Add folder...", Location = new Point(724, 26), AutoSize = true };
+            btnAdd.Click += (_, __) =>
+            {
+                using var d = new FolderBrowserDialog { ShowNewFolderButton = false };
+                if (d.ShowDialog(this) == DialogResult.OK && !_listRoots.Items.Contains(d.SelectedPath.TrimEnd('\\')))
+                    _listRoots.Items.Add(d.SelectedPath.TrimEnd('\\'));
+            };
+            var btnRemove = new Button { Text = "Remove", Location = new Point(724, 58), AutoSize = true };
+            btnRemove.Click += (_, __) =>
+            {
+                if (_listRoots.SelectedItem != null) _listRoots.Items.Remove(_listRoots.SelectedItem);
+            };
+            var btnDetect = new Button { Text = "Auto-detect", Location = new Point(724, 90), AutoSize = true };
+            btnDetect.Click += (_, __) =>
+            {
+                _listRoots.Items.Clear();
+                foreach (var r in SetupForm.DetectLibRoots()) _listRoots.Items.Add(r);
+            };
+            grpRoots.Controls.Add(_listRoots);
+            grpRoots.Controls.Add(btnAdd);
+            grpRoots.Controls.Add(btnRemove);
+            grpRoots.Controls.Add(btnDetect);
+            btnAdd.BringToFront(); btnRemove.BringToFront(); btnDetect.BringToFront();
+
+            var grpArc = new GroupBox
+            {
+                Text = "Archive root",
+                Location = new Point(16, 304),
+                Size = new Size(832, 84),
+            };
+            _tbArchive.SetBounds(14, 30, 700, 24);
+            _tbArchive.Text = cfg.archiveRoot;
+            var btnBrowse = new Button { Text = "Browse...", Location = new Point(724, 28), AutoSize = true };
+            btnBrowse.Click += (_, __) =>
             {
                 using var d = new FolderBrowserDialog { SelectedPath = _tbArchive.Text };
                 if (d.ShowDialog(this) == DialogResult.OK) _tbArchive.Text = d.SelectedPath;
             };
-            archRow.Controls.Add(browse, 2, 0);
-            stack.Controls.Add(archRow);
+            grpArc.Controls.Add(_tbArchive);
+            grpArc.Controls.Add(btnBrowse);
+            btnBrowse.BringToFront();
 
-            // excluded
-            stack.Controls.Add(MkLabel("Excluded libraries (one per line):"));
-            _tbExcluded.Multiline = true; _tbExcluded.Height = 58;
-            _tbExcluded.Text = string.Join(Environment.NewLine, cfg.excludedLibs);
-            stack.Controls.Add(_tbExcluded);
+            var grpExcluded = new GroupBox
+            {
+                Text = "Excluded libraries (name only - never touched, still scanned on the SSD)",
+                Location = new Point(16, 398),
+                Size = new Size(832, 150),
+            };
+            _listExcluded.SetBounds(14, 26, 700, 100);
+            foreach (var x in cfg.excludedLibs) _listExcluded.Items.Add(x);
+            var btnExAdd = new Button { Text = "Add...", Location = new Point(724, 26), AutoSize = true };
+            btnExAdd.Click += (_, __) =>
+            {
+                using var d = new FolderBrowserDialog { ShowNewFolderButton = false };
+                if (d.ShowDialog(this) == DialogResult.OK)
+                    _listExcluded.Items.Add(Path.GetFileName(d.SelectedPath.TrimEnd('\\')));
+            };
+            var btnExRemove = new Button { Text = "Remove", Location = new Point(724, 58), AutoSize = true };
+            btnExRemove.Click += (_, __) =>
+            {
+                if (_listExcluded.SelectedItem != null) _listExcluded.Items.Remove(_listExcluded.SelectedItem);
+            };
+            grpExcluded.Controls.Add(_listExcluded);
+            grpExcluded.Controls.Add(btnExAdd);
+            grpExcluded.Controls.Add(btnExRemove);
+            btnExAdd.BringToFront(); btnExRemove.BringToFront();
 
-            scroll.Controls.Add(stack);
-
-            var btns = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 46, Padding = new Padding(8) };
+            var btns = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 50, Padding = new Padding(8) };
             var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
             var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
-            ok.Click += (_, __) =>
-            {
-                if (!ValidateAndBuild()) { DialogResult = DialogResult.None; return; }
-            };
+            ok.Click += (_, __) => { if (!ValidateAndBuild()) DialogResult = DialogResult.None; };
             btns.Controls.Add(cancel); btns.Controls.Add(ok);
-            Controls.Add(scroll);
+            ok.Select();
+
+            Controls.Add(grpRoots);
+            Controls.Add(grpArc);
+            Controls.Add(grpExcluded);
+            Controls.Add(head);
+            Controls.Add(intro);
             Controls.Add(btns);
         }
 
-        static Label MkLabel(string s) => new()
-        { Text = s, AutoSize = true, Margin = new Padding(3, 10, 3, 3), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-
         bool ValidateAndBuild()
         {
-            var roots = _tbRoots.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                                     .Select(s => s.Trim().TrimEnd('\\')).Where(s => s.Length > 0).ToArray();
-            var excluded = _tbExcluded.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                                           .Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
-            if (roots.Length == 0) { MessageBox.Show("At least one main root is required."); return false; }
+            var roots = _listRoots.Items.Cast<string>()
+                .Select(s => s.Trim().TrimEnd('\\')).Where(s => s.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var excluded = _listExcluded.Items.Cast<string>()
+                .Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
             string ar = _tbArchive.Text.Trim().TrimEnd('\\');
+            if (roots.Length == 0) { MessageBox.Show("At least one main root is required."); return false; }
             if (ar.Length < 3) { MessageBox.Show("Archive root path looks invalid."); return false; }
+            var err = Cfg.ValidationError(roots, ar);
+            if (err != null) { MessageBox.Show(err, "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            var warn = Cfg.SameDriveWarning(roots, ar);
+            if (warn != null && MessageBox.Show(warn + "\n\nContinue anyway?", "Settings",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             if (!Directory.Exists(ar))
             {
                 var r = MessageBox.Show($"Archive root does not exist:\n{ar}\n\nCreate it?", "Settings",
@@ -632,11 +766,194 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 if (r != DialogResult.Yes) return false;
                 try { Directory.CreateDirectory(ar); } catch (Exception ex) { MessageBox.Show("Create failed: " + ex.Message); return false; }
             }
-            foreach (var r in roots)
-                if (!Directory.Exists(r)) { MessageBox.Show($"Main root not found: {r}"); return false; }
+            var missing = roots.Where(x => !Directory.Exists(x)).ToArray();
+            if (missing.Length > 0 &&
+                MessageBox.Show($"Main root(s) not found:\n{string.Join("\n", missing)}\n\nSave anyway?",
+                    "Settings", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return false;
 
             Result = new Cfg { mainRoots = roots, archiveRoot = ar, excludedLibs = excluded };
             return true;
+        }
+    }
+
+    sealed class SetupForm : Form
+    {
+        public Cfg Result = new();
+        readonly ListBox _listRoots = new();
+        readonly TextBox _tbArchive = new();
+
+        public SetupForm()
+        {
+            Text = "Welcome to EW Archive Manager";
+            Width = 880; Height = 660;
+            StartPosition = FormStartPosition.CenterScreen;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MinimizeBox = MaximizeBox = false;
+
+            var head = new Label
+            {
+                Text = "Welcome to EW Archive Manager",
+                Font = new Font("Segoe UI Semibold", 14f),
+                AutoSize = true,
+                Location = new Point(20, 16),
+            };
+            var intro = new Label
+            {
+                Text = "This tool moves unused EastWest mic positions to an archive drive to free space.\n\n" +
+                       "Step 1: point it at the folders that directly contain your EastWest libraries\n" +
+                       "(e.g. F:\\Libraries\\EW, where each library folder holds its 'Samples' folder).\n" +
+                       "Step 2: choose the archive root where mic folders get mirrored.",
+                AutoSize = true,
+                Location = new Point(20, 48),
+                ForeColor = Color.DimGray,
+            };
+
+            var grpRoots = new GroupBox
+            {
+                Text = "Main library roots",
+                Location = new Point(16, 168),
+                Size = new Size(832, 246),
+            };
+            _listRoots.SetBounds(14, 26, 700, 150);
+            _listRoots.HorizontalScrollbar = true;
+            var btnAdd = new Button { Text = "Add folder...", Location = new Point(724, 26), AutoSize = true };
+            btnAdd.Click += (_, __) =>
+            {
+                using var d = new FolderBrowserDialog { ShowNewFolderButton = false };
+                if (d.ShowDialog(this) == DialogResult.OK && !_listRoots.Items.Contains(d.SelectedPath))
+                    _listRoots.Items.Add(d.SelectedPath.TrimEnd('\\'));
+            };
+            var btnRemove = new Button { Text = "Remove", Location = new Point(724, 58), AutoSize = true };
+            btnRemove.Click += (_, __) =>
+            {
+                if (_listRoots.SelectedItem != null) _listRoots.Items.Remove(_listRoots.SelectedItem);
+            };
+            var btnDetect = new Button { Text = "Auto-detect", Location = new Point(724, 90), AutoSize = true };
+            var lblDetect = new Label
+            { Text = "", AutoSize = true, Location = new Point(14, 208), ForeColor = Color.DimGray };
+            btnDetect.Click += (_, __) =>
+            {
+                lblDetect.Text = "searching drives...";
+                Application.DoEvents();
+                _listRoots.Items.Clear();
+                var found = DetectLibRoots();
+                foreach (var r in found) _listRoots.Items.Add(r);
+                lblDetect.Text = found.Count > 0
+                    ? $"found {found.Count} candidate root(s) - review and edit the list:"
+                    : "no candidates found - add folders manually";
+            };
+            var roots = new List<Control> { _listRoots, btnAdd, btnRemove, btnDetect };
+            foreach (var c in roots) grpRoots.Controls.Add(c);
+            grpRoots.Controls.Add(lblDetect);
+            btnAdd.BringToFront(); btnRemove.BringToFront(); btnDetect.BringToFront();
+
+            var grpArc = new GroupBox
+            {
+                Text = "Archive root",
+                Location = new Point(16, 424),
+                Size = new Size(832, 90),
+            };
+            _tbArchive.SetBounds(14, 30, 700, 24);
+            _tbArchive.Text = SuggestArchiveRoot();
+            var btnBrowse = new Button { Text = "Browse...", Location = new Point(724, 28), AutoSize = true };
+            btnBrowse.Click += (_, __) =>
+            {
+                using var d = new FolderBrowserDialog { SelectedPath = _tbArchive.Text };
+                if (d.ShowDialog(this) == DialogResult.OK) _tbArchive.Text = d.SelectedPath;
+            };
+            grpArc.Controls.Add(_tbArchive);
+            grpArc.Controls.Add(btnBrowse);
+            btnBrowse.BringToFront();
+
+            var btns = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 50, Padding = new Padding(8) };
+            var ok = new Button { Text = "Start", DialogResult = DialogResult.OK, AutoSize = true };
+            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
+            ok.Click += (_, __) => { if (!TryBuild()) DialogResult = DialogResult.None; };
+            btns.Controls.Add(cancel); btns.Controls.Add(ok);
+            ok.Select();
+
+            Controls.Add(grpRoots);
+            Controls.Add(grpArc);
+            Controls.Add(head);
+            Controls.Add(intro);
+            Controls.Add(btns);
+        }
+
+        bool TryBuild()
+        {
+            var roots = _listRoots.Items.Cast<string>()
+                .Select(s => s.Trim().TrimEnd('\\')).Where(s => s.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            string ar = _tbArchive.Text.Trim().TrimEnd('\\');
+            var err = Cfg.ValidationError(roots, ar);
+            if (err != null) { MessageBox.Show(this, err, "Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            if (!Directory.Exists(ar))
+            {
+                var r = MessageBox.Show(this, $"Archive root does not exist:\n{ar}\n\nCreate it?", "Setup",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (r != DialogResult.Yes) return false;
+                try { Directory.CreateDirectory(ar); }
+                catch (Exception ex) { MessageBox.Show(this, "Create failed: " + ex.Message, "Setup"); return false; }
+            }
+            var warn = Cfg.SameDriveWarning(roots, ar);
+            if (warn != null && MessageBox.Show(this, warn + "\n\nContinue anyway?", "Setup",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+            Result = new Cfg { mainRoots = roots, archiveRoot = ar, excludedLibs = Array.Empty<string>() };
+            return true;
+        }
+
+        static string SuggestArchiveRoot()
+        {
+            try
+            {
+                var best = DriveInfo.GetDrives()
+                    .Where(d => d.DriveType == DriveType.Fixed && d.IsReady && d.TotalFreeSpace > (long)1 << 31)
+                    .OrderByDescending(d => d.TotalFreeSpace)
+                    .FirstOrDefault();
+                return best != null ? Path.Combine(best.RootDirectory.FullName, "EWArchive") : "";
+            }
+            catch { return ""; }
+        }
+
+        public static List<string> DetectLibRoots()
+        {
+            var roots = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                int visited = 0;
+                var queue = new Queue<(string Path, int Depth)>();
+                queue.Enqueue((drive.RootDirectory.FullName, 0));
+                while (queue.Count > 0 && visited < 8000)
+                {
+                    var (dir, depth) = queue.Dequeue();
+                    if (depth > 3) continue;
+                    List<string> children;
+                    try
+                    {
+                        visited++;
+                        children = Directory.EnumerateDirectories(dir).ToList();
+                    }
+                    catch { continue; }
+                    int libLike = children.Count(IsLibDir);
+                    bool isEwContainer = string.Equals(Path.GetFileName(dir), "EW", StringComparison.OrdinalIgnoreCase);
+                    if (depth >= 1 && (libLike >= 2 || (isEwContainer && libLike >= 1)))
+                    {
+                        roots.Add(Path.TrimEndingDirectorySeparator(dir));
+                        continue;
+                    }
+                    foreach (var c in children) queue.Enqueue((c, depth + 1));
+                }
+            }
+            return roots.ToList();
+        }
+
+        // a "library dir" looks like <lib>\...Samples...
+        static bool IsLibDir(string dir)
+        {
+            try { return Directory.EnumerateDirectories(dir, "*samples*").Any(); }
+            catch { return false; }
         }
     }
 
@@ -655,6 +972,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         ToolStripStatusLabel _status = new();
         HashSet<string> _touched = new(StringComparer.Ordinal);
         bool _statsRunning;
+        bool _needsSetup;
 
         public MainForm(string baseDir)
         {
@@ -662,10 +980,11 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             _cfgPath = Path.Combine(baseDir, "EWArchiveConfig.json");
             _statePath = Path.Combine(baseDir, "EWArchiveState.json");
             _logDir = Path.Combine(baseDir, "Logs");
-            _cfg = Cfg.LoadOrCreate(_cfgPath);
+            _cfg = Cfg.LoadOrCreate(_cfgPath, out bool cfgExisted);
+            _needsSetup = !cfgExisted || _cfg.mainRoots.Length == 0 || _cfg.archiveRoot.Length == 0;
             Directory.CreateDirectory(_logDir);
 
-            Text = "EW Archive Manager";
+            Text = "EW Archive Manager  v" + Application.ProductVersion;
             Width = 1240; Height = 780;
             MinimumSize = new Size(900, 560);
             StartPosition = FormStartPosition.CenterScreen;
@@ -681,14 +1000,12 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 Height = 56,
             };
             var bScan = MkTopButton("⟳  Scan libraries");
-            var bSave = MkTopButton("💾  Save state");
             var bPlan = MkTopButton("▶  Plan & Execute...", accent: true);
             var bSet  = MkTopButton("⚙  Settings...");
             bScan.Click += async (_, __) => await ScanAsync(bScan);
-            bSave.Click += (_, __) => SaveNow();
             bPlan.Click += (_, __) => PlanAndExecute();
             bSet.Click  += (_, __) => OpenSettings();
-            top.Controls.Add(bScan); top.Controls.Add(bSave); top.Controls.Add(bPlan); top.Controls.Add(bSet);
+            top.Controls.Add(bScan); top.Controls.Add(bPlan); top.Controls.Add(bSet);
 
             var title = new Label
             {
@@ -708,7 +1025,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             EnableDoubleBuffer(_gridLibs);
             _gridLibs.RowTemplate.Height = 30;
             _gridLibs.ColumnHeadersHeight = 34;
-            _gridLibs.CellClick += GridLibs_CellClick;
+            _gridLibs.CellMouseClick += GridLibs_CellClick;
             _split.Panel1.Controls.Add(_gridLibs);
 
             var bottom = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
@@ -723,7 +1040,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             EnableDoubleBuffer(_gridDetail);
             _gridDetail.RowTemplate.Height = 26;
             _gridDetail.ColumnHeadersHeight = 30;
-            _gridDetail.CellClick += GridDetail_CellClick;
+            _gridDetail.CellMouseClick += GridDetail_CellClick;
             bottom.Controls.Add(_gridDetail);
             bottom.Controls.Add(_labelDetail);
             _split.Panel2.Controls.Add(bottom);
@@ -742,7 +1059,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             BuildLegend();
 
             BuildColumns();
-            Shown += async (_, __) => await ScanAsync(bScan);
+            Shown += async (_, __) => await StartupAsync(bScan);
             Shown += (_, __) => { try { _split.SplitterDistance = 400; } catch { } };
             _gridLibs.CellPainting += GridLibs_CellPainting;
             _gridDetail.CellPainting += GridDetail_CellPainting;
@@ -943,6 +1260,22 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             _gridDetail.Columns.Add(dSt);
         }
 
+        async Task StartupAsync(Button bScan)
+        {
+            if (_needsSetup)
+            {
+                using var setup = new SetupForm();
+                if (setup.ShowDialog(this) == DialogResult.OK)
+                {
+                    _cfg = setup.Result;
+                    try { File.WriteAllText(_cfgPath, JsonSerializer.Serialize(_cfg, new JsonSerializerOptions { WriteIndented = true })); }
+                    catch (Exception ex) { MessageBox.Show("Saving config failed: " + ex.Message); }
+                }
+                _needsSetup = false;
+            }
+            await ScanAsync(bScan);
+        }
+
         async Task ScanAsync(Button bScan)
         {
             bScan.Enabled = false;
@@ -955,7 +1288,17 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 await Task.Run(() => Engine.ApplyDefaults(_libs, _cfg));
                 _selLib = _libs.FirstOrDefault(l => !l.Duplicate) ?? _libs.FirstOrDefault();
                 Populate();
-                SetStatus($"scanned {_libs.Count} libraries, {_libs.Sum(l => l.MicGroups.Count)} mic positions");
+                if (_libs.Count == 0)
+                {
+                    SetStatus("no EastWest libraries found - check Settings");
+                    MessageBox.Show(this,
+                        "No EastWest libraries were found.\n\nMain roots checked:\n" +
+                        (string.Join("\n", _cfg.mainRoots) is { Length: > 0 } roots ? roots : "(none configured)") +
+                        "\n\nEach root should directly contain your library folders, each holding a\n'Samples' subfolder (e.g. F:\\Libraries\\EW\\EW Fab Four Live\\Fab Four Samples).\n\nCheck the paths in Settings if this doesn't look right.",
+                        "No libraries found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                    SetStatus($"scanned {_libs.Count} libraries, {_libs.Sum(l => l.MicGroups.Count)} mic positions");
                 try
                 {
                     var sb = new StringBuilder();
@@ -1099,7 +1442,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             });
         }
 
-        void GridLibs_CellClick(object? sender, DataGridViewCellEventArgs e)
+        void GridLibs_CellClick(object? sender, DataGridViewCellMouseEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             var row = _gridLibs.Rows[e.RowIndex];
@@ -1124,6 +1467,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 _selCode = colName[5..];
                 var cell = row.Cells[e.ColumnIndex];
                 if (cell.ReadOnly || lib.Duplicate) { PopulateDetail(); return; }
+                if (!OnCheckBox(_gridLibs, e)) { PopulateDetail(); return; }
                 var gs = lib.MicGroups.Where(g => g.Code == _selCode).ToList();
                 var cur = cell.Value is CheckState cs ? cs : CheckState.Unchecked;
                 var next = cur == CheckState.Checked ? CheckState.Unchecked : CheckState.Checked;
@@ -1140,7 +1484,18 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             PopulateDetail();
         }
 
-        void GridDetail_CellClick(object? sender, DataGridViewCellEventArgs e)
+        // click counts only on the drawn checkbox square, so users can select a
+        // cell without flipping every folder of that mic code
+        static bool OnCheckBox(DataGridView grid, DataGridViewCellMouseEventArgs e)
+        {
+            var bounds = grid.GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, false);
+            int box = 24;
+            int x = (bounds.Width - box) / 2;
+            int y = (bounds.Height - box) / 2;
+            return e.X >= x && e.X < x + box && e.Y >= y && e.Y < y + box;
+        }
+
+        void GridDetail_CellClick(object? sender, DataGridViewCellMouseEventArgs e)
         {
             if (e.RowIndex < 0 || _selLib == null) return;
             var row = _gridDetail.Rows[e.RowIndex];
@@ -1150,6 +1505,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 string? fld = row.Cells["Folder"].Value as string;
                 var g = _selLib.MicGroups.FirstOrDefault(x => x.Code == _selCode && x.Instrument == inst && x.Folder == fld);
                 if (g == null) return;
+                if (!OnCheckBox(_gridDetail, e)) return;
                 g.DesiredMain = !g.DesiredMain;
                 _touched.Add(g.Key);
                 SaveNow();
