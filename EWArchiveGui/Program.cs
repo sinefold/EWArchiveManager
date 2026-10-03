@@ -295,17 +295,15 @@ namespace EWArchiveManager
             return '?';
         }
 
-        public static void ApplyDefaults(List<Lib> libs, Cfg c, Dictionary<string, string>? desired)
+        public static void ApplyDefaults(List<Lib> libs, Cfg c)
         {
-            // no mic policy: seed each mic with its current on-disk state,
-            // then apply any user-decided overrides from the state file
+            // no mic policy: seed each mic with its current on-disk state;
+            // ticks always start from drive truth
             foreach (var lib in libs)
                 foreach (var g in lib.MicGroups)
                 {
                     var st = Status(g);
                     g.DesiredMain = st == 'F' || st == 'S';
-                    if (desired != null && desired.TryGetValue(g.Key, out var v))
-                        g.DesiredMain = v == "main";
                 }
         }
 
@@ -817,9 +815,8 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             try
             {
                 _libs = await Task.Run(() => Engine.Scan(_cfg, m => ((IProgress<string>)prog).Report(m)));
-                var desired = Engine.LoadState(_statePath);
-                _touched = new HashSet<string>(desired?.Keys ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
-                await Task.Run(() => Engine.ApplyDefaults(_libs, _cfg, desired));
+                _touched.Clear();
+                await Task.Run(() => Engine.ApplyDefaults(_libs, _cfg));
                 _selLib = _libs.FirstOrDefault(l => !l.Duplicate) ?? _libs.FirstOrDefault();
                 Populate();
                 SetStatus($"scanned {_libs.Count} libraries, {_libs.Sum(l => l.MicGroups.Count)} mic positions");
@@ -856,8 +853,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                     new JsonSerializerOptions { WriteIndented = true }));
             }
             catch (Exception ex) { MessageBox.Show("Saving config failed: " + ex.Message); return; }
-            var desired = Engine.LoadState(_statePath);
-            Engine.ApplyDefaults(_libs, _cfg, desired);
+            Engine.ApplyDefaults(_libs, _cfg);
             Populate();
             SetStatus(pathsChanged
                 ? "settings saved - click 'Scan libraries' to apply new paths"
