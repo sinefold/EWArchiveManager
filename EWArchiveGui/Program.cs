@@ -214,7 +214,7 @@ namespace EWArchiveManager
             return libs;
         }
 
-        static List<FoldGroup> BfsMics(string treeRoot, string libName, string mkRoot, int minDistinct = 3)
+        static List<FoldGroup> BfsMics(string treeRoot, string libName, string mkRoot, int minDistinct = 1)
         {
             var outp = new List<FoldGroup>();
             var queue = new Queue<string>();
@@ -871,20 +871,20 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         {
             _gridLibs.Columns.Clear();
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Library", Name = "Library", ReadOnly = true, FillWeight = 26, SortMode = DataGridViewColumnSortMode.NotSortable });
+            { HeaderText = "Library", Name = "Library", ReadOnly = true, FillWeight = 22, SortMode = DataGridViewColumnSortMode.NotSortable });
             foreach (var c in MicCodes.All)
             {
                 _gridLibs.Columns.Add(new DataGridViewCheckBoxColumn
                 {
-                    HeaderText = MicCodes.LongName(c), Name = "Code_" + c, ThreeState = true,
+                    HeaderText = MicCodes.LongName(c), Name = "Code_" + c, MinimumWidth = 86, ThreeState = true,
                     FillWeight = 6, SortMode = DataGridViewColumnSortMode.NotSortable,
                 });
             }
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "SSD", ReadOnly = true, FillWeight = 8, Name = "InfoSsd",
+            { HeaderText = "SSD", ReadOnly = true, FillWeight = 9, MinimumWidth = 96, Name = "InfoSsd",
               SortMode = DataGridViewColumnSortMode.NotSortable });
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Archive", ReadOnly = true, FillWeight = 8, Name = "InfoArc",
+            { HeaderText = "Archive", ReadOnly = true, FillWeight = 9, MinimumWidth = 96, Name = "InfoArc",
               SortMode = DataGridViewColumnSortMode.NotSortable });
             _gridLibs.Columns.Add(new DataGridViewButtonColumn
             { HeaderText = "all keep", Name = "AllKeep", Text = "K", UseColumnTextForButtonValue = true, FillWeight = 6, Width = 56 });
@@ -919,7 +919,12 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 {
                     var sb = new StringBuilder();
                     foreach (var l in _libs)
+                    {
                         sb.AppendLine($"{l.Name}: mics={l.MicGroups.Count} locs=({string.Join(',', l.Locations)})");
+                        var byCode = l.MicGroups.GroupBy(g => g.Code).OrderBy(x => x.Key)
+                            .Select(x => $"{x.Key}:{x.Count()}m{x.Count(g => Directory.Exists(g.MainPath))}a{x.Count(g => Directory.Exists(g.ArchivePath))}");
+                        sb.AppendLine("   codes: " + string.Join(", ", byCode));
+                    }
                     File.WriteAllText(Path.Combine(_logDir, "last_scan_summary.txt"), sb.ToString());
                 }
                 catch { }
@@ -1138,6 +1143,8 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         void SetStatus(string s) => _status.Text = s;
     }
 }
+
+
 
 
 
