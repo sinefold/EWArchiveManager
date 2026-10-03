@@ -62,6 +62,8 @@ namespace EWArchiveManager
         public string[] Locations = Array.Empty<string>();
         public bool Duplicate;
         public List<FoldGroup> MicGroups = new();
+        public (int Mics, long Bytes) Ssd;
+        public (int Mics, long Bytes) Arc;
     }
 
     public sealed class Cfg
@@ -243,7 +245,7 @@ namespace EWArchiveManager
             return outp;
         }
 
-        static (int files, long bytes) StatPath(string path)
+        public static (int files, long bytes) StatPath(string path)
         {
             int n = 0; long b = 0;
             if (!Directory.Exists(path)) return (0, 0);
@@ -628,6 +630,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         Label _labelDetail = new();
         ToolStripStatusLabel _status = new();
         HashSet<string> _touched = new(StringComparer.Ordinal);
+        bool _statsRunning;
 
         public MainForm(string baseDir)
         {
@@ -725,7 +728,10 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 });
             }
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "kept / arch  (pending)", ReadOnly = true, FillWeight = 14, Name = "Info",
+            { HeaderText = "SSD", ReadOnly = true, FillWeight = 8, Name = "InfoSsd",
+              SortMode = DataGridViewColumnSortMode.NotSortable });
+            _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
+            { HeaderText = "Archive", ReadOnly = true, FillWeight = 8, Name = "InfoArc",
               SortMode = DataGridViewColumnSortMode.NotSortable });
             _gridLibs.Columns.Add(new DataGridViewButtonColumn
             { HeaderText = "all keep", Name = "AllKeep", Text = "K", UseColumnTextForButtonValue = true, FillWeight = 6, Width = 56 });
@@ -768,6 +774,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             }
             catch (Exception ex) { SetStatus("scan failed: " + ex.Message); MessageBox.Show(ex.ToString()); }
             finally { bScan.Enabled = true; }
+            KickStats();
         }
 
         void SaveNow()
@@ -815,6 +822,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             SaveNow();
             Populate();
             SetStatus("execution finished");
+            KickStats();
         }
 
         void RefreshAll()
@@ -828,15 +836,6 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             _gridLibs.Rows.Clear();
             foreach (var lib in _libs)
             {
-                int keep = 0, arch = 0, pend = 0;
-                foreach (var g in lib.MicGroups)
-                {
-                    if (g.DesiredMain) keep++; else arch++;
-                    var st = Engine.Status(g);
-                    bool mismatch = st != '?' &&
-                        ((g.DesiredMain && (st == 'A' || st == 'S')) || (!g.DesiredMain && (st == 'F' || st == 'S')));
-                    if (mismatch) pend++;
-                }
                 int idx = _gridLibs.Rows.Add();
                 var row = _gridLibs.Rows[idx];
                 row.Cells["Library"].Value = (lib.Duplicate ? "[DUPLICATE] " : "") + lib.Name;
@@ -858,9 +857,45 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                     cell.Value = wanted == gs.Count ? CheckState.Checked :
                                  wanted == 0 ? CheckState.Unchecked : CheckState.Indeterminate;
                 }
-                row.Cells["Info"].Value = $"{keep}/{keep + arch}   pending {pend}";
+                int ssd = lib.MicGroups.Count(g => Directory.Exists(g.MainPath));
+                int arc = lib.MicGroups.Count(g => Directory.Exists(g.ArchivePath));
+                row.Cells["InfoSsd"].Value = ssd > 0 ? $"{ssd} mics  ·  {lib.Ssd.Bytes / 1e9:N1} GB" : "-";
+                row.Cells["InfoArc"].Value = arc > 0 ? $"{arc} mics  ·  {lib.Arc.Bytes / 1e9:N1} GB" : "-";
             }
             PopulateDetail();
+        }
+
+        void KickStats()
+        {
+            if (_statsRunning || _libs.Count == 0) return;
+            _statsRunning = true;
+            var snapshot = _libs;
+            Task.Run(() =>
+            {
+                foreach (var lib in snapshot)
+                {
+                    int mics = 0; long bytes = 0; int amics = 0; long abytes = 0;
+                    foreach (var g in lib.MicGroups)
+                    {
+                        if (Directory.Exists(g.MainPath))
+                        {
+                            var s = Engine.StatPath(g.MainPath);
+                            mics++; bytes += s.bytes;
+                        }
+                        if (Directory.Exists(g.ArchivePath))
+                        {
+                            var s = Engine.StatPath(g.ArchivePath);
+                            amics++; abytes += s.bytes;
+                        }
+                    }
+                    lib.Ssd = (mics, bytes);
+                    lib.Arc = (amics, abytes);
+                }
+            }).ContinueWith(_ =>
+            {
+                _statsRunning = false;
+                BeginInvoke(() => Populate());
+            });
         }
 
         void GridLibs_CellClick(object? sender, DataGridViewCellEventArgs e)
