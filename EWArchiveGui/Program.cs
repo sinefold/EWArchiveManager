@@ -826,6 +826,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
         void StyleGrid(DataGridView g)
         {
+            g.Dock = DockStyle.Fill;
             g.AllowUserToAddRows = false;
             g.RowHeadersVisible = false;
             g.BorderStyle = BorderStyle.None;
