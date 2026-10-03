@@ -141,7 +141,11 @@ namespace EWArchiveManager
                     };
                     g[kid.Key] = fg;
                 }
-                if (side == "main") fg.MainPath = kid.MainPath;
+                if (side == "main")
+                {
+                    fg.MainPath = kid.MainPath;
+                    if (fg.ArchivePath.Length == 0) fg.ArchivePath = kid.ArchivePath;
+                }
                 else fg.ArchivePath = kid.ArchivePath;
                 return fg;
             }
@@ -349,8 +353,19 @@ namespace EWArchiveManager
                     bool needMove = (g.DesiredMain && (st == 'A' || st == 'S')) ||
                                     (!g.DesiredMain && (st == 'F' || st == 'S'));
                     if (!needMove) continue;
-                    string from = g.DesiredMain ? g.ArchivePath : g.MainPath;
-                    string to = g.DesiredMain ? g.MainPath : g.ArchivePath;
+                    string from, to;
+                    if (g.DesiredMain)
+                    {
+                        from = g.ArchivePath;
+                        to = g.MainPath.Length > 0 ? g.MainPath
+                            : Path.Combine(SamplesRootFor(g.Lib), g.Instrument, g.Folder);
+                    }
+                    else
+                    {
+                        from = g.MainPath;
+                        to = g.ArchivePath.Length > 0 ? g.ArchivePath
+                            : Path.Combine(_archiveRoot, g.Lib, SamplesLeafFor(g.Lib), g.Instrument, g.Folder);
+                    }
                     var (files, bytes) = UnionOf(from, to);
                     items.Add(new PlanItem
                     {
@@ -405,6 +420,13 @@ namespace EWArchiveManager
 
         static string _archiveRoot = "";
         static Dictionary<string, string> _samplesRootIndex = new(StringComparer.OrdinalIgnoreCase);
+        static string SamplesRootFor(string libName) =>
+            _samplesRootIndex.TryGetValue(libName, out var s) ? s : "";
+        static string SamplesLeafFor(string libName)
+        {
+            var p = SamplesRootFor(libName);
+            return p.Length > 0 ? Path.GetFileName(p) : "";
+        }
         public static void SetContext(string archiveRoot, IEnumerable<Lib> libs)
         {
             _archiveRoot = archiveRoot;
