@@ -869,37 +869,52 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
         void BuildColumns()
         {
+            _gridLibs.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
             _gridLibs.Columns.Clear();
-            _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Library", Name = "Library", ReadOnly = true, FillWeight = 22, SortMode = DataGridViewColumnSortMode.NotSortable });
+            var libCol = new DataGridViewTextBoxColumn
+            { HeaderText = "Library", Name = "Library", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 220 };
+            _gridLibs.Columns.Add(libCol);
             foreach (var c in MicCodes.All)
             {
-                _gridLibs.Columns.Add(new DataGridViewCheckBoxColumn
+                var col = new DataGridViewCheckBoxColumn
                 {
-                    HeaderText = MicCodes.LongName(c), Name = "Code_" + c, MinimumWidth = 86, ThreeState = true,
-                    FillWeight = 6, SortMode = DataGridViewColumnSortMode.NotSortable,
-                });
+                    HeaderText = MicCodes.LongName(c), Name = "Code_" + c, ThreeState = true,
+                    Width = 96, MinimumWidth = 86, SortMode = DataGridViewColumnSortMode.NotSortable,
+                };
+                col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                _gridLibs.Columns.Add(col);
             }
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "SSD", ReadOnly = true, FillWeight = 9, MinimumWidth = 96, Name = "InfoSsd",
+            { HeaderText = "SSD", ReadOnly = true, Width = 104, MinimumWidth = 96, Name = "InfoSsd",
               SortMode = DataGridViewColumnSortMode.NotSortable });
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Archive", ReadOnly = true, FillWeight = 9, MinimumWidth = 96, Name = "InfoArc",
+            { HeaderText = "Archive", ReadOnly = true, Width = 104, MinimumWidth = 96, Name = "InfoArc",
               SortMode = DataGridViewColumnSortMode.NotSortable });
-            _gridLibs.Columns.Add(new DataGridViewButtonColumn
-            { HeaderText = "all keep", Name = "AllKeep", Text = "K", UseColumnTextForButtonValue = true, FillWeight = 6, Width = 56 });
-            _gridLibs.Columns.Add(new DataGridViewButtonColumn
-            { HeaderText = "all arch", Name = "AllArch", Text = "Z", UseColumnTextForButtonValue = true, FillWeight = 6, Width = 56, FlatStyle = FlatStyle.Flat });
+            var bKeep = new DataGridViewButtonColumn
+            { HeaderText = "all keep", Name = "AllKeep", Text = "K", UseColumnTextForButtonValue = true, Width = 64 };
+            bKeep.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            bKeep.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _gridLibs.Columns.Add(bKeep);
+            var bArch = new DataGridViewButtonColumn
+            { HeaderText = "all arch", Name = "AllArch", Text = "Z", UseColumnTextForButtonValue = true, Width = 64, FlatStyle = FlatStyle.Flat };
+            bArch.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            bArch.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _gridLibs.Columns.Add(bArch);
 
             _gridDetail.Columns.Clear();
-            _gridDetail.Columns.Add(new DataGridViewCheckBoxColumn
-            { HeaderText = "Keep", Name = "Desired", FillWeight = 10, Width = 70 });
+            var dKeep = new DataGridViewCheckBoxColumn
+            { HeaderText = "Keep", Name = "Desired", Width = 70 };
+            dKeep.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            dKeep.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _gridDetail.Columns.Add(dKeep);
             _gridDetail.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Instrument", Name = "Instrument", ReadOnly = true, FillWeight = 36 });
+            { HeaderText = "Instrument", Name = "Instrument", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 44 });
             _gridDetail.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Folder", ReadOnly = true, FillWeight = 30, Name = "Folder" });
-            _gridDetail.Columns.Add(new DataGridViewTextBoxColumn
-            { HeaderText = "Location", ReadOnly = true, FillWeight = 24, Name = "St" });
+            { HeaderText = "Folder", ReadOnly = true, Width = 320, MinimumWidth = 160, Name = "Folder" });
+            var dSt = new DataGridViewTextBoxColumn
+            { HeaderText = "Location", ReadOnly = true, Width = 150, MinimumWidth = 110, Name = "St" };
+            dSt.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
+            _gridDetail.Columns.Add(dSt);
         }
 
         async Task ScanAsync(Button bScan)
