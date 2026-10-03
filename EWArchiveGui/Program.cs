@@ -717,23 +717,17 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             }
 
             int wanted = gs.Count(g => g.DesiredMain);
-            var st = wanted == gs.Count ? ButtonState.Checked
-                   : wanted == 0 ? ButtonState.Normal
-                   : ButtonState.ThreeState | ButtonState.Checked;
+            var vis = wanted == gs.Count ? CheckBoxState.CheckedNormal
+                    : wanted == 0 ? CheckBoxState.UncheckedNormal
+                    : CheckBoxState.IndeterminateNormal;
+            if (lib.Duplicate) vis = wanted == gs.Count ? CheckBoxState.CheckedDisabled
+                                   : wanted == 0 ? CheckBoxState.UncheckedDisabled
+                                   : CheckBoxState.IndeterminateDisabled;
+
             int box = 13;
             int x = e.CellBounds.Left + (e.CellBounds.Width - box) / 2;
             int y = e.CellBounds.Top + (e.CellBounds.Height - box) / 2;
-            if (lib.Duplicate)
-            {
-                CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(x, y), st | ButtonState.Inactive);
-                return;
-            }
-            switch (st)
-            {
-                case ButtonState.Checked: CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(x, y), ButtonState.Checked); break;
-                case ButtonState.Normal:  CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(x, y), ButtonState.Normal); break;
-                default:                  ControlPaint.DrawMixedCheckBox(e.Graphics, x, y, box, box, ButtonState.Normal); break;
-            }
+            CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(x, y), vis);
         }
 
         void BuildLegend()
