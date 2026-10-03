@@ -683,7 +683,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
             var strip = new StatusStrip();
             _status.Spring = true;
-            _status.TextAlign = ContentAlignment.MiddleLeft;
+            _status.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             strip.Items.Add(_status);
 
             Controls.Add(split);
@@ -720,10 +720,10 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             int wanted = gs.Count(g => g.DesiredMain);
             var vis = wanted == gs.Count ? CheckBoxState.CheckedNormal
                     : wanted == 0 ? CheckBoxState.UncheckedNormal
-                    : CheckBoxState.IndeterminateNormal;
+                    : CheckBoxState.MixedNormal;
             if (lib.Duplicate) vis = wanted == gs.Count ? CheckBoxState.CheckedDisabled
                                    : wanted == 0 ? CheckBoxState.UncheckedDisabled
-                                   : CheckBoxState.IndeterminateDisabled;
+                                   : CheckBoxState.MixedDisabled;
 
             int box = 13;
             int x = e.CellBounds.Left + (e.CellBounds.Width - box) / 2;
@@ -744,7 +744,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                        "Status bar shows scanning progress; totals update a few seconds after scan",
                 ForeColor = Color.DimGray,
                 Font = new Font("Segoe UI", 8.25f),
-                TextAlign = ContentAlignment.MiddleLeft,
+                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
             };
             var legendHost = new Panel { Dock = DockStyle.Bottom, Height = 40 };
             legendHost.Controls.Add(legend);
@@ -1025,4 +1025,5 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         void SetStatus(string s) => _status.Text = s;
     }
 }
+
 
