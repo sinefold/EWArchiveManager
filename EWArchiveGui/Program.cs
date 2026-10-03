@@ -691,6 +691,22 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
             BuildColumns();
             Shown += async (_, __) => await ScanAsync(bScan);
+            _gridLibs.CellPainting += GridLibs_CellPainting;
+        }
+
+        void GridLibs_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (!_gridLibs.Columns[e.ColumnIndex].Name.StartsWith("Code_")) return;
+            var cell = _gridLibs.Rows[e.RowIndex].Cells[e.ColumnIndex];
+            if (!string.IsNullOrEmpty(cell.ToolTipText))
+            {
+                e.PaintBackground(e.CellBounds, true);
+                e.Handled = true;
+                TextRenderer.DrawText(e.Graphics, "—", e.CellStyle.Font,
+                    new Rectangle(e.CellBounds.Location, e.CellBounds.Size), Color.Silver,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
         }
 
         void BuildLegend()
@@ -701,9 +717,9 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 Text = "Legend:   ☑ checked = all of that mic code stays on the main drive(s)      " +
                        "☐ unchecked = all of that mic code lives in the archive      " +
                        "■ filled square (enabled) = mixed — some instruments keep it, others archived      " +
-                       "dimmed/dashed box = no folders with that mic code in this library      " +
+                       "— (dash) = this library has no folders with that mic code at all      " +
                        "DUPLICATE rows (red) = move-locked      " +
-                       "pending = drives that a Plan && Execute would move",
+                       "Status bar shows scanning progress; totals update a few seconds after scan",
                 ForeColor = Color.DimGray,
                 Font = new Font("Segoe UI", 8.25f),
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -847,8 +863,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                     if (gs.Count == 0)
                     {
                         cell.ReadOnly = true;
-                        cell.Value = CheckState.Unchecked;
-                        cell.Style.ForeColor = Color.Silver;
+                        cell.Value = null;
                         cell.ToolTipText = "no folders with this mic code in this library";
                         continue;
                     }
