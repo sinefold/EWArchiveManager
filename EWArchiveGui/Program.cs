@@ -745,6 +745,23 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             Shown += async (_, __) => await ScanAsync(bScan);
             Shown += (_, __) => { try { _split.SplitterDistance = 400; } catch { } };
             _gridLibs.CellPainting += GridLibs_CellPainting;
+            _gridDetail.CellPainting += GridDetail_CellPainting;
+        }
+
+        void GridDetail_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (_gridDetail.Columns[e.ColumnIndex].Name != "Desired") return;
+            e.PaintBackground(e.CellBounds, true);
+            if (e.State.HasFlag(DataGridViewElementStates.Selected))
+                e.PaintBackground(e.CellBounds, false);
+            e.Handled = true;
+            var val = e.Value as bool? ?? false;
+            var state = val ? CheckBoxState.CheckedNormal : CheckBoxState.UncheckedNormal;
+            int box = 14;
+            int x = e.CellBounds.Left + (e.CellBounds.Width - box) / 2;
+            int y = e.CellBounds.Top + (e.CellBounds.Height - box) / 2;
+            CheckBoxRenderer.DrawCheckBox(e.Graphics, new Point(x, y), state);
         }
 
         void GridLibs_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
@@ -890,15 +907,23 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             _gridLibs.Columns.Add(new DataGridViewTextBoxColumn
             { HeaderText = "Archive", ReadOnly = true, Width = 104, MinimumWidth = 96, Name = "InfoArc",
               SortMode = DataGridViewColumnSortMode.NotSortable });
-            var bKeep = new DataGridViewButtonColumn
-            { HeaderText = "all keep", Name = "AllKeep", Text = "K", UseColumnTextForButtonValue = true, Width = 64 };
-            bKeep.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            var bKeep = new DataGridViewTextBoxColumn
+            { HeaderText = "all keep", Name = "AllKeep", Width = 74, ReadOnly = false };
             bKeep.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            bKeep.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            bKeep.DefaultCellStyle.ForeColor = Color.White;
+            bKeep.DefaultCellStyle.BackColor = Color.FromArgb(86, 130, 244);
+            bKeep.DefaultCellStyle.SelectionForeColor = Color.White;
+            bKeep.DefaultCellStyle.SelectionBackColor = Color.FromArgb(86, 130, 244);
             _gridLibs.Columns.Add(bKeep);
-            var bArch = new DataGridViewButtonColumn
-            { HeaderText = "all arch", Name = "AllArch", Text = "Z", UseColumnTextForButtonValue = true, Width = 64, FlatStyle = FlatStyle.Flat };
-            bArch.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            var bArch = new DataGridViewTextBoxColumn
+            { HeaderText = "all arch", Name = "AllArch", Width = 74, ReadOnly = false };
             bArch.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            bArch.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            bArch.DefaultCellStyle.ForeColor = Color.White;
+            bArch.DefaultCellStyle.BackColor = Color.FromArgb(58, 65, 82);
+            bArch.DefaultCellStyle.SelectionForeColor = Color.White;
+            bArch.DefaultCellStyle.SelectionBackColor = Color.FromArgb(58, 65, 82);
             _gridLibs.Columns.Add(bArch);
 
             _gridDetail.Columns.Clear();
@@ -1035,6 +1060,8 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 int arc = lib.MicGroups.Count(g => Directory.Exists(g.ArchivePath));
                 row.Cells["InfoSsd"].Value = ssd > 0 ? $"{ssd} mics  ·  {lib.Ssd.Bytes / 1e9:N1} GB" : "-";
                 row.Cells["InfoArc"].Value = arc > 0 ? $"{arc} mics  ·  {lib.Arc.Bytes / 1e9:N1} GB" : "-";
+                row.Cells["AllKeep"].Value = lib.Duplicate ? "K" : "All keep";
+                row.Cells["AllArch"].Value = "All arch";
             }
             PopulateDetail();
         }
