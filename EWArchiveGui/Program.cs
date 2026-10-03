@@ -700,14 +700,22 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             if (!_gridLibs.Columns[e.ColumnIndex].Name.StartsWith("Code_")) return;
-            var cell = _gridLibs.Rows[e.RowIndex].Cells[e.ColumnIndex];
-            if (!string.IsNullOrEmpty(cell.ToolTipText))
+            var row = _gridLibs.Rows[e.RowIndex];
+            var cell = row.Cells[e.ColumnIndex];
+            if (cell.Tag as string == "absent")
             {
                 e.PaintBackground(e.CellBounds, true);
                 e.Handled = true;
                 TextRenderer.DrawText(e.Graphics, "—", e.CellStyle.Font,
                     new Rectangle(e.CellBounds.Location, e.CellBounds.Size), Color.Silver,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+            else if (cell.Value == null && cell.ReadOnly)
+            {
+                e.PaintBackground(e.CellBounds, true);
+                e.Handled = true;
+                TextRenderer.DrawText(e.Graphics, "?", e.CellStyle.Font, Color.Firebrick,
+                    new Rectangle(e.CellBounds.Location, e.CellBounds.Size), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
 
@@ -866,9 +874,11 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                     {
                         cell.ReadOnly = true;
                         cell.Value = null;
+                        cell.Tag = "absent";
                         cell.ToolTipText = "no folders with this mic code in this library";
                         continue;
                     }
+                    cell.Tag = null;
                     int wanted = gs.Count(g => g.DesiredMain);
                     cell.ReadOnly = false;
                     cell.Value = wanted == gs.Count ? CheckState.Checked :
