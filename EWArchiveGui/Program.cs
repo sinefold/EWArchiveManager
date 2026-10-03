@@ -308,11 +308,16 @@ namespace EWArchiveManager
                     }
                     else childDirs.Add(sub);
                 }
-                if (kids.Select(k => k.Code).Distinct().Count() >= minDistinct)
+                if (kids.Select(k => k.Code).Distinct().Count() >= 3)
                 {
+                    // confident mic level: take all kids, don't descend
                     outp.AddRange(kids);
                     continue;
                 }
+                // low-confidence level (stray or partial-archive leftovers):
+                // keep what we found, but also descend into non-mic children,
+                // otherwise one misplaced mic-named folder stops the whole walk
+                outp.AddRange(kids);
                 foreach (var s in childDirs) queue.Enqueue(s);
             }
             return outp;
