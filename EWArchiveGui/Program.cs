@@ -714,8 +714,9 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             {
                 e.PaintBackground(e.CellBounds, true);
                 e.Handled = true;
-                TextRenderer.DrawText(e.Graphics, "?", e.CellStyle.Font, Color.Firebrick,
-                    new Rectangle(e.CellBounds.Location, e.CellBounds.Size), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(e.Graphics, "?", e.CellStyle.Font,
+                    new Rectangle(e.CellBounds.Location, e.CellBounds.Size), Color.Firebrick,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
 
