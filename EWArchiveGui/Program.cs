@@ -902,6 +902,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
             _gridLibs.Columns.Add(bArch);
 
             _gridDetail.Columns.Clear();
+            _gridDetail.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
             var dKeep = new DataGridViewCheckBoxColumn
             { HeaderText = "Keep", Name = "Desired", Width = 70 };
             dKeep.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
