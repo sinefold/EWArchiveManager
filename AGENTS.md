@@ -77,7 +77,7 @@ dotnet publish -c Release -r win-x64 --self-contained false `
 Copy-Item ./EWArchiveGui/bin/publish/EWArchiveManager.exe ./EWArchiveManager.exe
 ```
 
-Git: repo connected to https://github.com/sinefold/HOOPUSArchive
+Git: repo connected to https://github.com/sinefold/EWArchiveManager
 (`.gitignore` excludes `Logs/`, `EWArchiveState.json`, exe/bin/obj/pdb).
 
 ## Verification
