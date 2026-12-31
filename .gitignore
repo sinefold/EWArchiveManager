@@ -12,6 +12,7 @@ dist/
 # runtime-local state
 Logs/
 *.log
+EWArchiveConfig.json
 EWArchiveState.json
 last_scan_summary.txt
 
