@@ -795,7 +795,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
         public SetupForm()
         {
-            Text = "Welcome to EW Archive Manager";
+            Text = "Welcome to EW Archive Manager  v" + Application.ProductVersion;
             Width = 880; Height = 660;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -803,7 +803,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
 
             var head = new Label
             {
-                Text = "Welcome to EW Archive Manager",
+                Text = "Welcome to EW Archive Manager  v" + Application.ProductVersion,
                 Font = new Font("Segoe UI Semibold", 14f),
                 AutoSize = true,
                 Location = new Point(20, 16),
@@ -1025,7 +1025,7 @@ Restore to main (uses F/G): {toMain / 1e9:N2} GB";
                 TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
                 ForeColor = Color.Gainsboro,
                 Font = new Font("Segoe UI Semibold", 11.5f, FontStyle.Regular),
-                Text = "EW Archive Manager",
+                Text = "EW Archive Manager  v" + Application.ProductVersion,
             };
             top.Controls.Add(title);
 
