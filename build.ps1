@@ -34,6 +34,9 @@ catch
 $dist = Join-Path $PSScriptRoot 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 $ver = $exe.VersionInfo.ProductVersion
-Compress-Archive -Path $exe.FullName, (Join-Path $PSScriptRoot 'README.md') `
+Compress-Archive -Path $exe.FullName,
+    (Join-Path $PSScriptRoot 'README.md'),
+    (Join-Path $PSScriptRoot 'LICENSE'),
+    (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.md') `
     -DestinationPath (Join-Path $dist "EWArchiveManager-v$ver.zip") -Force
 "ZIP: dist\EWArchiveManager-v$ver.zip"

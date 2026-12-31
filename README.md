@@ -57,3 +57,14 @@ and logs go to `%LOCALAPPDATA%\EWArchiveManager` instead.
 # self-contained single file (recommended for sharing):
 ./build.ps1 -SelfContained
 ```
+
+## License and attribution
+
+Released under the [MIT License](LICENSE).
+
+EW Archive Manager is an unofficial, independently developed tool and is not
+affiliated with, sponsored by, or endorsed by EastWest Sounds. EastWest and
+HOOPUS are trademarks of their respective owners; no EastWest sample content
+is included or redistributed. Self-contained builds bundle the .NET runtime
+(MIT, Copyright (c) .NET Foundation and Contributors); see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
